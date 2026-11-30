@@ -64,6 +64,12 @@ jobs:
       - name: Set up Homebrew
         run: |
           set -euo pipefail
+          # The macOS runner image already has Homebrew; the installer only
+          # adds ~30s per job across ~90 jobs. `brew update` runs on tap.
+          if [[ "$RUNNER_OS" == "macOS" ]] && command -v brew >/dev/null; then
+            brew --version
+            exit 0
+          fi
           # The Ubicloud Linux image ships a Homebrew prefix owned by another
           # user; the installer refuses to run over a Cellar it cannot write.
           if [[ "$RUNNER_OS" == "Linux" && -d /home/linuxbrew/.linuxbrew ]]; then
@@ -158,6 +164,12 @@ jobs:
       - name: Set up Homebrew
         run: |
           set -euo pipefail
+          # The macOS runner image already has Homebrew; the installer only
+          # adds ~30s per job across ~90 jobs. `brew update` runs on tap.
+          if [[ "$RUNNER_OS" == "macOS" ]] && command -v brew >/dev/null; then
+            brew --version
+            exit 0
+          fi
           # The Ubicloud Linux image ships a Homebrew prefix owned by another
           # user; the installer refuses to run over a Cellar it cannot write.
           if [[ "$RUNNER_OS" == "Linux" && -d /home/linuxbrew/.linuxbrew ]]; then
