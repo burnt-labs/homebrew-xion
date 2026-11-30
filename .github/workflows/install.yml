@@ -42,15 +42,15 @@ jobs:
 
   install:
     needs: casks
-    # macOS runs in the org's macos-15 runner group: plain hosted macos-latest
+    # macOS runs in the org's macos-latest runner group: plain hosted macos-latest
     # jobs are never assigned a runner for this repository. The group also holds
     # Intel runners, which Homebrew refuses ("only supported on Apple Silicon"),
     # so the arm64 runner is requested by label.
-    runs-on: ${{ startsWith(matrix.os, 'macos') && fromJSON('{"group":"macos-15","labels":"macos-15-arm64"}') || matrix.os }}
+    runs-on: ${{ startsWith(matrix.os, 'macos') && fromJSON('{"group":"macos-latest","labels":"macos-latest-arm64"}') || matrix.os }}
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-15, ubicloud-standard-2]
+        os: [macos-latest, ubicloud-standard-2]
         cask: ${{ fromJSON(needs.casks.outputs.casks) }}
 
     env:
@@ -105,15 +105,15 @@ jobs:
   # shipped the formula (`before`), install it, move the tap to this commit and
   # check that the cask replaced it. `from` is the formula's version.
   migrate-formula-to-cask:
-    # macOS runs in the org's macos-15 runner group: plain hosted macos-latest
+    # macOS runs in the org's macos-latest runner group: plain hosted macos-latest
     # jobs are never assigned a runner for this repository. The group also holds
     # Intel runners, which Homebrew refuses ("only supported on Apple Silicon"),
     # so the arm64 runner is requested by label.
-    runs-on: ${{ startsWith(matrix.os, 'macos') && fromJSON('{"group":"macos-15","labels":"macos-15-arm64"}') || matrix.os }}
+    runs-on: ${{ startsWith(matrix.os, 'macos') && fromJSON('{"group":"macos-latest","labels":"macos-latest-arm64"}') || matrix.os }}
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-15, ubicloud-standard-2]
+        os: [macos-latest, ubicloud-standard-2]
         formula:
           - xiond
           - xiond@29

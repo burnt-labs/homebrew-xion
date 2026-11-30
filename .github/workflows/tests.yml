@@ -11,7 +11,9 @@ jobs:
         os:
           - ubicloud-standard-2
           - macos-latest
-    runs-on: ${{ matrix.os }}
+    # macOS runs in the org's macos-latest runner group (arm64): plain hosted
+    # macos-latest jobs are never assigned a runner for this repository.
+    runs-on: ${{ startsWith(matrix.os, 'macos') && fromJSON('{"group":"macos-latest","labels":"macos-latest-arm64"}') || matrix.os }}
 
     steps:
       - name: Set up Homebrew
