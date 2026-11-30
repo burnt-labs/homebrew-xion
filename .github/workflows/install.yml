@@ -42,15 +42,15 @@ jobs:
 
   install:
     needs: casks
-    # macOS runs in the org's macos-15 runner group: plain hosted macos-latest
+    # macOS runs in the org's macos-latest runner group: plain hosted macos-latest
     # jobs are never assigned a runner for this repository. The group also holds
     # Intel runners, which Homebrew refuses ("only supported on Apple Silicon"),
     # so the arm64 runner is requested by label.
-    runs-on: ${{ startsWith(matrix.os, 'macos') && fromJSON('{"group":"macos-15","labels":"macos-15-arm64"}') || matrix.os }}
+    runs-on: ${{ startsWith(matrix.os, 'macos') && fromJSON('{"group":"macos-latest","labels":"macos-latest-arm64"}') || matrix.os }}
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-15, ubicloud-standard-2]
+        os: [macos-latest, ubicloud-standard-2]
         cask: ${{ fromJSON(needs.casks.outputs.casks) }}
 
     env:
@@ -64,6 +64,12 @@ jobs:
       - name: Set up Homebrew
         run: |
           set -euo pipefail
+          # The macOS runner image already has Homebrew; the installer only
+          # adds ~30s per job across ~90 jobs. `brew update` runs on tap.
+          if [[ "$RUNNER_OS" == "macOS" ]] && command -v brew >/dev/null; then
+            brew --version
+            exit 0
+          fi
           # The Ubicloud Linux image ships a Homebrew prefix owned by another
           # user; the installer refuses to run over a Cellar it cannot write.
           if [[ "$RUNNER_OS" == "Linux" && -d /home/linuxbrew/.linuxbrew ]]; then
@@ -99,15 +105,15 @@ jobs:
   # shipped the formula (`before`), install it, move the tap to this commit and
   # check that the cask replaced it. `from` is the formula's version.
   migrate-formula-to-cask:
-    # macOS runs in the org's macos-15 runner group: plain hosted macos-latest
+    # macOS runs in the org's macos-latest runner group: plain hosted macos-latest
     # jobs are never assigned a runner for this repository. The group also holds
     # Intel runners, which Homebrew refuses ("only supported on Apple Silicon"),
     # so the arm64 runner is requested by label.
-    runs-on: ${{ startsWith(matrix.os, 'macos') && fromJSON('{"group":"macos-15","labels":"macos-15-arm64"}') || matrix.os }}
+    runs-on: ${{ startsWith(matrix.os, 'macos') && fromJSON('{"group":"macos-latest","labels":"macos-latest-arm64"}') || matrix.os }}
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-15, ubicloud-standard-2]
+        os: [macos-latest, ubicloud-standard-2]
         formula:
           - xiond
           - xiond@29
@@ -158,6 +164,12 @@ jobs:
       - name: Set up Homebrew
         run: |
           set -euo pipefail
+          # The macOS runner image already has Homebrew; the installer only
+          # adds ~30s per job across ~90 jobs. `brew update` runs on tap.
+          if [[ "$RUNNER_OS" == "macOS" ]] && command -v brew >/dev/null; then
+            brew --version
+            exit 0
+          fi
           # The Ubicloud Linux image ships a Homebrew prefix owned by another
           # user; the installer refuses to run over a Cellar it cannot write.
           if [[ "$RUNNER_OS" == "Linux" && -d /home/linuxbrew/.linuxbrew ]]; then
