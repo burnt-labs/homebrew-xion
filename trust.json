@@ -1,7 +1,9 @@
 {
   "files": {
+    "memory/INDEX.md": "fac9edd47b2c3e6a5111f28d96912daf23ddc80ae5891247e7afe0e8f6313e82",
+    "memory/notes/macos-ci-runner-selection.md": "1b2cf078f53a3bceaaba9921a3b85d534d8a7b30fff4cf32dcbb01779af476e1",
     "stats.json": "08ba7a4ba99fbc94ab7cc174ac2016f7527e665dcaea43850def361934ab38ea"
   },
-  "sealed": "62d32f8c62b66a99e0462474abe16b06b3dcbd29",
+  "sealed": "23fd60503461f3e428d929c372b21520b6398c80",
   "version": 1
 }
