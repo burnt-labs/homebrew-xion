@@ -111,3 +111,10 @@ scripts/check-cask-checksums.py Casks/xiond@X.Y.Z.rb
 | Secret | Purpose |
 |--------|---------|
 | `GITHUB_TOKEN` | Workflow checkout |
+
+## Learned rules
+
+<!-- tribunal:learned-rules:start -->
+- Route macOS workflow jobs through `runs-on: {group: macos-latest, labels: macos-latest-arm64}` (or the equivalent matrix expression); do not use a plain `macos-latest` label or omit the arm64 label, because plain-label jobs are not assigned runners here and the group's Intel runners fail Homebrew setup.
+- In shell-based Homebrew setup steps, skip the installer when `RUNNER_OS` is `macOS` and `command -v brew` succeeds; retain the installer fallback for runners without Homebrew.
+<!-- tribunal:learned-rules:end -->
