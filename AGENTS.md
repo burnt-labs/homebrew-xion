@@ -117,4 +117,7 @@ scripts/check-cask-checksums.py Casks/xiond@X.Y.Z.rb
 <!-- tribunal:learned-rules:start -->
 - Route macOS workflow jobs through `runs-on: {group: macos-latest, labels: macos-latest-arm64}` (or the equivalent matrix expression); do not use a plain `macos-latest` label or omit the arm64 label, because plain-label jobs are not assigned runners here and the group's Intel runners fail Homebrew setup.
 - In shell-based Homebrew setup steps, skip the installer when `RUNNER_OS` is `macOS` and `command -v brew` succeeds; retain the installer fallback for runners without Homebrew.
+- Pin `actions/checkout` and `actions/cache` workflow references to full commit SHAs with a release-version comment rather than version tags.
+
+- Tribunal's data for this repository (review guidance, memory notes and feedback records) is kept at https://github.com/burnt-labs/homebrew-xion/tree/tribunal/data; what is kept and who can read it: https://github.com/burnt-labs/tribunal/blob/main/docs/data-policy.md. It is private: ask a Tribunal maintainer for read access.
 <!-- tribunal:learned-rules:end -->
