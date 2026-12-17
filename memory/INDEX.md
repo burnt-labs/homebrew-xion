@@ -2,5 +2,5 @@
 
 _Generated; do not edit by hand. Read full notes with memory_read._
 
-## convention
-- **macOS Homebrew CI selects the organization arm64 runner explicitly** (`macos-ci-runner-selection`) [.github/workflows/*.yml] — macOS matrix legs use `runs-on: {group: macos-latest, labels
+## module
+- **Release validation discovers casks automatically but separates checksum and runtime coverage** (`cask-release-validation-coverage`) ["{Casks/*.rb,.github/workflows/install.yml,scripts/check-cask-checksums.py}"] — New release casks enter CI automatically; adding a version d

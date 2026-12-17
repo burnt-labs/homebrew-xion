@@ -1,7 +1,9 @@
 {
   "files": {
+    "memory/INDEX.md": "c5d16d50baa3d869198011714f5c67e4b8491c0d9f06461611b439de4e1c23df",
+    "memory/notes/cask-release-validation-coverage.md": "062c904f047a6e95d09149d29985e2970dafe8de23107610538022e4b8234d9b",
     "stats.json": "70bd44e8457fd3f1980d99d0d678db9c99cd291e4307825dde4c71d8a05445d2"
   },
-  "sealed": "354267fd3a79921be98187f27c6ef1d211f8f20d",
+  "sealed": "0e2cf5e7b8048f2a435ade5d685dcf834d31b1d3",
   "version": 1
 }
