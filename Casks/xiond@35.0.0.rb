@@ -4,21 +4,21 @@ cask "xiond@35.0.0" do
 
   on_macos do
     on_arm do
-      sha256 "2e3a33ac488f2840252aafc9837019d213b6a887e896dea6b0b53c28bf6a3f11"
+      sha256 "7cf01339a729c3bf907b3705100bfbe532505a8b9323cfb2c9f42fc0aed17be2"
       url "https://github.com/burnt-labs/xion/releases/download/v#{version}/xiond_#{version}_darwin_arm64.tar.gz"
     end
     on_intel do
-      sha256 "e56666f52cd41e17d45e3e72c43b3c56666c4b6812f66a3c803dae1705cf92b8"
+      sha256 "d8217ead1537324f61a312b5568430fbad49dae7113e8aad2c6093f94bb2e388"
       url "https://github.com/burnt-labs/xion/releases/download/v#{version}/xiond_#{version}_darwin_amd64.tar.gz"
     end
   end
   on_linux do
     on_arm do
-      sha256 "0c234f56ec7ac93c70380499fc7cda6af3f5ca3baeb5ebd5feb18652c6a6c84e"
+      sha256 "a41a07ba4066b6156ec87c8eb564f022b8e68b83d86748dd08551705da977fd2"
       url "https://github.com/burnt-labs/xion/releases/download/v#{version}/xiond_#{version}_linux_arm64.tar.gz"
     end
     on_intel do
-      sha256 "c147ac5d69f38bfe7486d8a267eb2e1d1d939dfb98f2abe2e499b6497a5e498f"
+      sha256 "d053e96c9847e4a9d523799c8e10ceec42899fa7261e4ac5d4680937420e4249"
       url "https://github.com/burnt-labs/xion/releases/download/v#{version}/xiond_#{version}_linux_amd64.tar.gz"
     end
   end
