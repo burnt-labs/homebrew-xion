@@ -21,7 +21,10 @@ next to a cask stops its users from receiving upgrades.
 
 Releases from v30 are written by GoReleaser. The older releases (v4 to v29.0.1,
 including rcs) were converted from the formulae that used to live in
-`Formula/`; they are frozen. Most v12 to v14 releases shipped bare binaries
+`Formula/`; they are frozen. The rebuilt patch releases of v4 to v34 (v4.0.2 to
+v34.0.1, December 2026) skip GoReleaser's Homebrew step so they can't move
+`xiond.rb`; their casks were added by hand, and each `xiond@MAJOR` points at the
+rebuild. Most v12 to v14 releases shipped bare binaries
 (`xiond-darwin-arm64`, ...) rather than archives, so their casks use
 `binary "xiond-#{os}-#{arch}", target: "xiond"`. Five formulae had no release
 left on GitHub (v25.1.0-rc1, v26.1.0-rc1, v26.1.0-rc2, v27.0.0-rc1, v28.0.1)

@@ -1,24 +1,24 @@
-# Legacy release, converted from Formula/xiond@24.rb. Frozen: do not edit.
+# Rebuild of the v24 release line with the current build workflow. Frozen: do not edit.
 cask "xiond@24" do
-  version "24.0.0"
+  version "24.0.1"
 
   on_macos do
     on_arm do
-      sha256 "9b6a4ac4f39e03894ed78e422a985729d4ec4347d4761d370f06fa7bdc8824ae"
+      sha256 "dca250e7ec832228bb6c689d988d7772d5022774ce48a98d96908401f33540e0"
       url "https://github.com/burnt-labs/xion/releases/download/v#{version}/xiond_#{version}_darwin_arm64.tar.gz"
     end
     on_intel do
-      sha256 "a14623faa9c44a1ec219b279455d86aada9242f2f10fb7ee76eddf0e9f88ac12"
+      sha256 "ed73e85f60a6cae736124cb150abaa6c53c670d58823300dba197221dd68eb55"
       url "https://github.com/burnt-labs/xion/releases/download/v#{version}/xiond_#{version}_darwin_amd64.tar.gz"
     end
   end
   on_linux do
     on_arm do
-      sha256 "5250ced813211527292ac5be621c5ab0c89701838e27935652fa1367ae910487"
+      sha256 "26432dbba9f9fc3574e5988b176dc951c9f9c734d63a4974ce70204bce12deed"
       url "https://github.com/burnt-labs/xion/releases/download/v#{version}/xiond_#{version}_linux_arm64.tar.gz"
     end
     on_intel do
-      sha256 "f8c4328551f6281b2a5382faf6d94ab4d6da05fd7f99f7f06e2a25732739e9f8"
+      sha256 "5b1c965b5284a8768e0f8e82fd427e1d0645c94b2198f37151898036f34e794b"
       url "https://github.com/burnt-labs/xion/releases/download/v#{version}/xiond_#{version}_linux_amd64.tar.gz"
     end
   end
@@ -39,5 +39,5 @@ cask "xiond@24" do
     end
   end
 
-  # No zap stanza required
+  zap :not_required
 end
