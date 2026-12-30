@@ -9,6 +9,12 @@ on:
       - main
   workflow_dispatch:
 
+# A new push to a pull request replaces its running check. Every other run has
+# a group of its own, so a run on main is never cancelled.
+concurrency:
+  group: install-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   # Every sha256 must match the checksums file of its xion release.
   checksums:
@@ -21,27 +27,48 @@ jobs:
         run: python3 scripts/check-cask-checksums.py
 
   # The install matrix is every file in Casks/, so a new cask is tested
-  # without editing this workflow.
+  # without editing this workflow. Linux gets one job per cask. The macOS pool
+  # has 5 runners and bills each job as at least a minute, so there the casks
+  # share MACOS_GROUPS jobs. With the macOS migration job that is 4 per run.
   casks:
     runs-on: ubicloud-standard-2
     outputs:
-      casks: ${{ steps.list.outputs.casks }}
+      matrix: ${{ steps.list.outputs.matrix }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: List casks
         id: list
+        env:
+          MACOS_GROUPS: 3
         run: |
           set -euo pipefail
           # The tap is casks only.
           test ! -e Formula
           casks="$(find Casks -name '*.rb' -exec basename {} .rb \; | sort -V | jq -R . | jq -sc .)"
           echo "$casks" | jq -r '.[]'
-          echo "casks=$casks" >> "$GITHUB_OUTPUT"
+
+          matrix="$(jq -c --argjson n "$MACOS_GROUPS" '
+            . as $casks
+            | [range($n) as $g
+                | {os: "macos-latest", name: "group \($g + 1) of \($n)",
+                   casks: [range($g; $casks | length; $n) as $i | $casks[$i]]}]
+              + [$casks[] | {os: "ubicloud-standard-2", name: ., casks: [.]}]
+            | map(select(.casks != []) | .casks |= join(" "))
+          ' <<< "$casks")"
+          # Each system must get every cask exactly once.
+          jq -e --argjson casks "$casks" '
+            ($casks | length > 0) and
+            ([("macos-latest", "ubicloud-standard-2") as $os
+              | [.[] | select(.os == $os) | .casks | split(" ")[]] | sort == ($casks | sort)] | all)
+          ' <<< "$matrix"
+          echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
 
   install:
+    name: install (${{ matrix.os }}, ${{ matrix.name }})
     needs: casks
+    timeout-minutes: 30
     # macOS runs in the org's macos-latest runner group: plain hosted macos-latest
     # jobs are never assigned a runner for this repository. The group also holds
     # Intel runners, which Homebrew refuses ("only supported on Apple Silicon"),
@@ -50,12 +77,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-latest, ubicloud-standard-2]
-        cask: ${{ fromJSON(needs.casks.outputs.casks) }}
+        include: ${{ fromJSON(needs.casks.outputs.matrix) }}
 
     env:
       HOMEBREW_NO_INSTALLED_DEPENDENTS_CHECK: 1
-      CASK: ${{ matrix.cask }}
+      CASKS: ${{ matrix.casks }}
 
     steps:
       - name: Checkout repository
@@ -65,7 +91,7 @@ jobs:
         run: |
           set -euo pipefail
           # The macOS runner image already has Homebrew; the installer only
-          # adds ~30s per job across ~90 jobs. `brew update` runs on tap.
+          # adds ~30s per job. `brew update` runs on tap.
           if [[ "$RUNNER_OS" == "macOS" ]] && command -v brew >/dev/null; then
             brew --version
             exit 0
@@ -77,34 +103,71 @@ jobs:
           fi
           /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
 
-      - name: Install the cask
+      - name: Install each cask
         run: |
           set -euo pipefail
           if [[ "$RUNNER_OS" == "Linux" ]]; then
             export PATH="/home/linuxbrew/.linuxbrew/bin:$PATH"
           fi
 
-          brew tap burnt-labs/xion ${{ github.workspace }}
+          brew tap burnt-labs/xion "$GITHUB_WORKSPACE"
           brew trust burnt-labs/xion
+          prefix="$(brew --prefix)"
+          cache="$(brew --cache)"
 
-          brew install --cask "burnt-labs/xion/$CASK"
-          # xiond is not notarized: each cask's postflight hook must clear
-          # the quarantine attribute, or macOS kills xiond on launch.
-          scripts/check-quarantine-cleared.sh "burnt-labs/xion/$CASK"
+          check_cask() {
+            local cask="$1" expected got
+            brew install --cask "burnt-labs/xion/$cask"
+            # xiond is not notarized: each cask's postflight hook must clear
+            # the quarantine attribute, or macOS kills xiond on launch.
+            scripts/check-quarantine-cleared.sh "burnt-labs/xion/$cask"
 
-          expected="$(brew info --cask --json=v2 "burnt-labs/xion/$CASK" | jq -r '.casks[0].version')"
-          readlink "$(brew --prefix)/bin/xiond" | grep -q "/Caskroom/$CASK/$expected/"
-          xiond version --long
-          # The v29.0.0 and v29.0.0-rc1 Linux release binaries were built as
-          # snapshots and report vVERSION-SNAPSHOT-<commit>.
-          got="$(xiond version)"
-          [[ "$got" == "v$expected" || "$got" == "v$expected-SNAPSHOT-"* ]]
+            expected="$(brew info --cask --json=v2 "burnt-labs/xion/$cask" | jq -r '.casks[0].version')"
+            readlink "$prefix/bin/xiond" | grep "/Caskroom/$cask/$expected/"
+            xiond version --long
+            # The v29.0.0 and v29.0.0-rc1 Linux release binaries were built as
+            # snapshots and report vVERSION-SNAPSHOT-<commit>.
+            got="$(xiond version)"
+            echo "xiond version: $got, cask version: $expected"
+            [[ "$got" == "v$expected" || "$got" == "v$expected-SNAPSHOT-"* ]]
+          }
+
+          # The next cask must start clean, also after a failed install, and
+          # must download its own release: several casks share one URL.
+          remove_cask() {
+            brew uninstall --cask --force "$1" ||
+              echo "::warning::$1: brew uninstall failed, removing its files"
+            rm -rf "$prefix/Caskroom/$1" "$prefix/bin/xiond" "$cache/downloads"
+          }
+
+          failed=""
+          for cask in $CASKS; do
+            echo "::group::$cask"
+            # Not `if check_cask`: bash ignores `set -e` inside a condition.
+            set +e
+            (set -e; check_cask "$cask")
+            status=$?
+            set -e
+            remove_cask "$cask"
+            echo "::endgroup::"
+            if [[ "$status" == 0 ]]; then
+              echo "ok: $cask"
+            else
+              echo "::error::$cask failed its install check (exit $status)"
+              failed="$failed $cask"
+            fi
+          done
+          if [[ -n "$failed" ]]; then
+            echo "Failed casks:$failed"
+            exit 1
+          fi
 
   # Users of a retired formula must be moved to the cask of the same name by
   # `brew update` (tap_migrations.json). Start from the last tap commit that
   # shipped the formula (`before`), install it, move the tap to this commit and
-  # check that the cask replaced it. `from` is the formula's version.
+  # check that the cask replaced it. One job per system checks them all.
   migrate-formula-to-cask:
+    timeout-minutes: 30
     # macOS runs in the org's macos-latest runner group: plain hosted macos-latest
     # jobs are never assigned a runner for this repository. The group also holds
     # Intel runners, which Homebrew refuses ("only supported on Apple Silicon"),
@@ -114,46 +177,22 @@ jobs:
       fail-fast: false
       matrix:
         os: [macos-latest, ubicloud-standard-2]
-        formula:
-          - xiond
-          - xiond@29
-          - xiond@29.0.1
-          - xiond@4.0.1
-          - xiond@12
-          - xiond@27.0.0-rc2
-          - xiond@29.0.0
-        include:
-          # Last commit with Formula/xiond.rb (frozen at 29.0.1).
-          - formula: xiond
-            before: fabb14346d35ac03733a6bc835e1108a373140a9
-            from: 29.0.1
-          - formula: xiond@29
-            before: fabb14346d35ac03733a6bc835e1108a373140a9
-            from: 29.0.1
-          - formula: xiond@29.0.1
-            before: fabb14346d35ac03733a6bc835e1108a373140a9
-            from: 29.0.1
-          # Last commit with Formula/: the oldest release, a release that
-          # shipped bare binaries instead of archives (most of v12 to v14),
-          # a release candidate and 29.0.0.
-          - formula: xiond@4.0.1
-            before: 1ec786317200eb360dd8075e1725bf830870ba3a
-            from: 4.0.1
-          - formula: xiond@12
-            before: 1ec786317200eb360dd8075e1725bf830870ba3a
-            from: 12.0.1
-          - formula: xiond@27.0.0-rc2
-            before: 1ec786317200eb360dd8075e1725bf830870ba3a
-            from: 27.0.0-rc2
-          - formula: xiond@29.0.0
-            before: 1ec786317200eb360dd8075e1725bf830870ba3a
-            from: 29.0.0
 
     env:
       HOMEBREW_NO_INSTALLED_DEPENDENTS_CHECK: 1
-      BEFORE: ${{ matrix.before }}
-      FROM: ${{ matrix.from }}
-      FORMULA: ${{ matrix.formula }}
+      # Formula, `before` commit, formula version. The first three start from
+      # the last commit with Formula/xiond.rb (frozen at 29.0.1). The others
+      # start from the last commit with Formula/: the oldest release, a release
+      # that shipped bare binaries instead of archives (most of v12 to v14), a
+      # release candidate and 29.0.0.
+      MIGRATIONS: |
+        xiond            fabb14346d35ac03733a6bc835e1108a373140a9 29.0.1
+        xiond@29         fabb14346d35ac03733a6bc835e1108a373140a9 29.0.1
+        xiond@29.0.1     fabb14346d35ac03733a6bc835e1108a373140a9 29.0.1
+        xiond@4.0.1      1ec786317200eb360dd8075e1725bf830870ba3a 4.0.1
+        xiond@12         1ec786317200eb360dd8075e1725bf830870ba3a 12.0.1
+        xiond@27.0.0-rc2 1ec786317200eb360dd8075e1725bf830870ba3a 27.0.0-rc2
+        xiond@29.0.0     1ec786317200eb360dd8075e1725bf830870ba3a 29.0.0
 
     steps:
       - name: Checkout repository
@@ -165,7 +204,7 @@ jobs:
         run: |
           set -euo pipefail
           # The macOS runner image already has Homebrew; the installer only
-          # adds ~30s per job across ~90 jobs. `brew update` runs on tap.
+          # adds ~30s per job. `brew update` runs on tap.
           if [[ "$RUNNER_OS" == "macOS" ]] && command -v brew >/dev/null; then
             brew --version
             exit 0
@@ -177,62 +216,89 @@ jobs:
           fi
           /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
 
-      - name: Install the formula from the pre-migration tap
+      - name: Migrate each formula
         run: |
           set -euo pipefail
           if [[ "$RUNNER_OS" == "Linux" ]]; then
             export PATH="/home/linuxbrew/.linuxbrew/bin:$PATH"
           fi
-
+          prefix="$(brew --prefix)"
+          cache="$(brew --cache)"
           tap_git="$RUNNER_TEMP/homebrew-xion.git"
-          git init --quiet --bare "$tap_git"
-          git push --quiet "$tap_git" "$BEFORE:refs/heads/main"
-          git -C "$tap_git" symbolic-ref HEAD refs/heads/main
-
-          brew tap burnt-labs/xion "file://$tap_git"
-          brew trust burnt-labs/xion
-          brew install --formula "burnt-labs/xion/$FORMULA"
-          # A Mac that has ever installed a cask has a Caskroom; the automatic
-          # migration only runs when it exists.
-          mkdir -p "$(brew --prefix)/Caskroom"
 
           # The v29.0.0 and v29.0.0-rc1 Linux release binaries were built as
           # snapshots and report vVERSION-SNAPSHOT-<commit>.
-          got="$(xiond version)"
-          echo "$got"
-          [[ "$got" == "v$FROM" || "$got" == "v$FROM-SNAPSHOT-"* ]]
-
-      - name: Update the tap to this commit
-        run: |
-          set -euo pipefail
-          if [[ "$RUNNER_OS" == "Linux" ]]; then
-            export PATH="/home/linuxbrew/.linuxbrew/bin:$PATH"
-          fi
-
-          git push --quiet --force "$RUNNER_TEMP/homebrew-xion.git" "HEAD:refs/heads/main"
-          brew update
-
-      - name: Check that the cask replaced the formula
-        run: |
-          set -euo pipefail
-          if [[ "$RUNNER_OS" == "Linux" ]]; then
-            export PATH="/home/linuxbrew/.linuxbrew/bin:$PATH"
-          fi
-
-          brew list --cask --versions "$FORMULA"
-          expected="$(brew info --cask --json=v2 "burnt-labs/xion/$FORMULA" | jq -r '.casks[0].version')"
-          is_expected() {
+          version_is() {
             local got
             got="$(xiond version)"
-            echo "$got"
-            [[ "$got" == "v$expected" || "$got" == "v$expected-SNAPSHOT-"* ]]
+            echo "xiond version: $got, expected: $1"
+            [[ "$got" == "v$1" || "$got" == "v$1-SNAPSHOT-"* ]]
           }
-          is_expected
-          readlink "$(brew --prefix)/bin/xiond" | grep -q "/Caskroom/$FORMULA/$expected/"
 
-          # The step Homebrew asks the user to finish with, then a clean upgrade.
-          brew uninstall --formula --force "$FORMULA"
-          brew upgrade "$FORMULA"
-          is_expected
-          readlink "$(brew --prefix)/bin/xiond" | grep -q "/Caskroom/$FORMULA/$expected/"
-          scripts/check-quarantine-cleared.sh "burnt-labs/xion/$FORMULA"
+          check_migration() {
+            local formula="$1" before="$2" from="$3" expected
+
+            # Install the formula from the pre-migration tap.
+            git init --quiet --bare "$tap_git"
+            git push --quiet "$tap_git" "$before:refs/heads/main"
+            git -C "$tap_git" symbolic-ref HEAD refs/heads/main
+            brew tap burnt-labs/xion "file://$tap_git"
+            brew trust burnt-labs/xion
+            brew install --formula "burnt-labs/xion/$formula"
+            # A Mac that has ever installed a cask has a Caskroom; the automatic
+            # migration only runs when it exists.
+            mkdir -p "$prefix/Caskroom"
+            version_is "$from"
+
+            # Update the tap to this commit.
+            git push --quiet --force "$tap_git" "HEAD:refs/heads/main"
+            brew update
+
+            # Check that the cask replaced the formula.
+            brew list --cask --versions "$formula"
+            expected="$(brew info --cask --json=v2 "burnt-labs/xion/$formula" | jq -r '.casks[0].version')"
+            version_is "$expected"
+            readlink "$prefix/bin/xiond" | grep "/Caskroom/$formula/$expected/"
+
+            # The step Homebrew asks the user to finish with, then a clean upgrade.
+            brew uninstall --formula --force "$formula"
+            brew upgrade "$formula"
+            version_is "$expected"
+            readlink "$prefix/bin/xiond" | grep "/Caskroom/$formula/$expected/"
+            scripts/check-quarantine-cleared.sh "burnt-labs/xion/$formula"
+          }
+
+          # The next formula must start without this one, its tap or its
+          # download, also after a failure. A download that a cask quarantined
+          # must not reach the next formula.
+          remove_migration() {
+            brew uninstall --cask --force "$1" || true
+            brew uninstall --formula --force "$1" || true
+            brew untap --force burnt-labs/xion || true
+            rm -rf "$prefix/Caskroom/$1" "$prefix/Cellar/$1" "$prefix/opt/$1" \
+              "$prefix/var/homebrew/linked/$1" "$prefix/bin/xiond" \
+              "$cache/downloads" "$tap_git"
+          }
+
+          failed=""
+          # File descriptor 3, so that no command in the loop reads the list.
+          while read -r formula before from <&3; do
+            echo "::group::$formula"
+            # Not `if check_migration`: bash ignores `set -e` inside a condition.
+            set +e
+            (set -e; check_migration "$formula" "$before" "$from")
+            status=$?
+            set -e
+            remove_migration "$formula"
+            echo "::endgroup::"
+            if [[ "$status" == 0 ]]; then
+              echo "ok: $formula"
+            else
+              echo "::error::$formula failed its migration check (exit $status)"
+              failed="$failed $formula"
+            fi
+          done 3< <(printf '%s' "$MIGRATIONS")
+          if [[ -n "$failed" ]]; then
+            echo "Failed migrations:$failed"
+            exit 1
+          fi
