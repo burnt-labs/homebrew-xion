@@ -270,10 +270,13 @@ jobs:
 
           # The next formula must start without this one, its tap or its
           # download, also after a failure. A download that a cask quarantined
-          # must not reach the next formula.
+          # must not reach the next formula. `brew tap` reads every formula of
+          # a tap it already trusts and fails on the old tap's rc formulae, so
+          # the trust goes too.
           remove_migration() {
             brew uninstall --cask --force "$1" || true
             brew uninstall --formula --force "$1" || true
+            brew untrust burnt-labs/xion || true
             brew untap --force burnt-labs/xion || true
             rm -rf "$prefix/Caskroom/$1" "$prefix/Cellar/$1" "$prefix/opt/$1" \
               "$prefix/var/homebrew/linked/$1" "$prefix/bin/xiond" \
