@@ -74,12 +74,19 @@ https://github.com/burnt-labs/xion/pull/568.
 - `casks` / `install`: `brew install --cask` for every file in `Casks/` on
   macOS and Ubuntu, then checks `xiond version` matches the cask version. On
   macOS, `scripts/check-quarantine-cleared.sh` checks that the download was
-  quarantined and the installed binary no longer is.
+  quarantined and the installed binary no longer is. Ubuntu runs one job per
+  cask. macOS has only 5 runners, so its casks share 3 jobs (`MACOS_GROUPS`),
+  each cask removed before the next is installed.
 - `migrate-formula-to-cask`: installs a sample of retired formulae (`xiond`,
   `xiond@29`, `xiond@29.0.1`, the oldest, a bare-binary release, an rc and
   29.0.0) from the last tap commit that shipped them, updates the tap to the
   commit under test and checks that `brew update` replaced each with its cask,
-  with the same quarantine check on macOS.
+  with the same quarantine check on macOS. One job per system checks them all.
+
+A job that checks several casks goes on after a failure, then fails and names
+each bad cask in an error annotation and in its last log line. A new push to a
+pull request cancels that pull request's running check; runs on `main` are
+never cancelled.
 
 ### `tests.yml`
 
